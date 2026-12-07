@@ -79,3 +79,6 @@ Style: white background, text `#0f4743`, accent `#4d9e8c`. `<html lang="en">` mu
 
 ## Naam rain
 Full-screen canvas (last `<script>` in `index.html`). `addCount` → `rainAdd(n)`: one falling राधा per chant, golden bloom every 108 and every 1,000 (session `count`), seven colours in turn, richer the longer the unbroken streak. Visual only — never writes counts. Off switch top-right (`radha_jap_rain_off`). Keep it cheap (pre-drawn sprites, loop stops when idle); it must not slow speech recognition.
+
+## Jap mala
+SVG ring of 108 beads around the count (`renderMala`, driven by the on-screen `count`). Sumeru + tassel at the bottom is never crossed: odd malas run clockwise (↻), even malas back anticlockwise (↺). This is a requirement — do not make the progress wrap past the Sumeru.

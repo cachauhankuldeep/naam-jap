@@ -49,13 +49,26 @@
             background: rgba(26,94,82,0.04);
             border: 1px solid rgba(26,94,82,0.2);
             border-radius: 24px;
-            padding: 28px 52px 24px;
+            padding: 12px;
             text-align: center;
             margin-bottom: 16px;
             box-shadow: 0 2px 12px rgba(26,94,82,0.08), inset 0 1px 0 rgba(26,94,82,0.04);
             width: 320px;
             overflow: hidden;
         }
+        /* ── Jap mala around the count ── */
+        .mala-wrap { position: relative; }
+        .mala-wrap svg { display: block; width: 100%; height: auto; }
+        .mala-center {
+            position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 1;   /* the ring is the top square */
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+        }
+        .mala-info { font-size: 1rem; font-weight: 700; color: #8a5a2b; margin-top: 10px; }
+        .mala-bead-info { font-size: 0.72rem; color: rgba(15,71,67,0.55); margin-top: 2px; }
+        .bead { fill: #eadfce; stroke: #d3c2a6; stroke-width: 0.5; }
+        .bead.done { fill: #a96f39; stroke: #7c4d22; }
+        .bead.now { fill: #f2b21c; stroke: #9a6a00; stroke-width: 1.2; }
+
         .count-label {
             font-size: 0.6rem;
             color: rgba(15,71,67,0.55);
@@ -654,7 +667,7 @@
         @media (max-width: 360px) {
             .deity-name { font-size: 2.4rem; }
             .count-number { font-size: 5rem; }
-            .counter-card { padding: 22px 32px 18px; }
+            .counter-card { padding: 8px; }
         }
 
         /* ── Data restore modal ── */
@@ -1031,9 +1044,16 @@
 
 <!-- Counter -->
 <div class="counter-card">
-    <div class="count-label">Radha Count</div>
-    <div class="count-number" id="countDisplay">0</div>
-    <div class="count-of-target" id="countOfTarget"></div>
+    <div class="mala-wrap">
+        <svg id="malaSvg" viewBox="0 0 300 352" role="img" aria-label="Jap mala of 108 beads with Sumeru"></svg>
+        <div class="mala-center">
+            <div class="count-label">Radha Count</div>
+            <div class="count-number" id="countDisplay">0</div>
+            <div class="count-of-target" id="countOfTarget"></div>
+            <div class="mala-info" id="malaInfo"></div>
+            <div class="mala-bead-info" id="malaBeadInfo"></div>
+        </div>
+    </div>
 </div>
 
 <!-- Progress bar -->
@@ -1323,6 +1343,53 @@ function fitCountFont() {
     const digits = count > 0 ? (Math.floor(Math.log10(count)) + 1) : 1;
     el.style.fontSize = (_FONT_SIZES[Math.min(digits, _FONT_SIZES.length - 1)] || 1.5) + 'rem';
 }
+// ── Jap mala: 108 beads + Sumeru ──────────────────────────
+// The Sumeru is never crossed: after each mala the direction turns back, so odd
+// malas run one way round the ring and even malas run the other.
+const malaBeads = (() => {
+    const svg = document.getElementById('malaSvg');
+    const add = (tag, attrs) => {
+        const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const k in attrs) node.setAttribute(k, attrs[k]);
+        svg.appendChild(node);
+        return node;
+    };
+    const beads = [];
+    for (let i = 1; i <= 108; i++) {
+        // clockwise from the bottom, symmetric, leaving a wider gap for the Sumeru
+        const a = Math.PI / 2 + (i + 0.75) * 2 * Math.PI / 110.5;
+        beads.push(add('circle', { class: 'bead', r: 3.7, cx: 150 + 142 * Math.cos(a), cy: 150 + 142 * Math.sin(a) }));
+    }
+    // Sumeru and tassel
+    add('path', { d: 'M150 300 L138 338 M150 300 L144 341 M150 300 L150 343 M150 300 L156 341 M150 300 L162 338',
+        stroke: '#c0392b', 'stroke-width': 2, 'stroke-linecap': 'round', fill: 'none' });
+    add('circle', { cx: 150, cy: 292, r: 10, fill: '#b3261e', stroke: '#f2b21c', 'stroke-width': 2 });
+    add('circle', { cx: 150, cy: 304, r: 3.5, fill: '#f2b21c' });
+    const label = add('text', { x: 172, y: 322, 'font-size': 10, fill: '#8a5a2b' });
+    label.textContent = 'सुमेरु';
+    return beads;
+})();
+
+function renderMala() {
+    // On exactly 108, 216 … keep the finished mala lit until the next name
+    const mala = count > 0 ? Math.floor((count - 1) / 108) : 0;
+    const done = count - mala * 108;
+    const reverse = mala % 2 === 1;
+    malaBeads.forEach((bead, i) => {
+        const step = reverse ? 108 - i : i + 1;           // order in which this bead is told
+        const cls = step === done ? 'bead now' : step < done ? 'bead done' : 'bead';
+        if (bead.getAttribute('class') !== cls) {
+            bead.setAttribute('class', cls);
+            bead.setAttribute('r', step === done ? 6 : 3.7);
+        }
+    });
+    document.getElementById('malaInfo').textContent =
+        done === 108 ? 'माला ' + (mala + 1) + ' पूर्ण 🙏' : 'माला ' + (mala + 1);
+    document.getElementById('malaBeadInfo').textContent =
+        done + ' / 108  ' + (reverse ? '↺' : '↻');
+}
+renderMala();
+
 function fitGame10kFont(rem) {
     const el = _el.game10kNum;
     if (!el) return;
@@ -1935,6 +2002,7 @@ function renderCount() {
     const el = document.getElementById('countDisplay');
     el.textContent = fmtIN(count);
     fitCountFont();
+    renderMala();
     el.style.transform = 'scale(1.08)';
     el.style.color = '#0f4743';   // darker teal pulse — white was invisible on the white card
     clearTimeout(_flashTimer);
@@ -2036,6 +2104,7 @@ function resetAll() {
     const cdEl = document.getElementById('countDisplay');
     cdEl.textContent = '0';
     cdEl.style.fontSize = '6rem';
+    renderMala();
     document.getElementById('countOfTarget').textContent = '';
     document.getElementById('targetInput').value = '';
     document.getElementById('progressWrap').classList.remove('visible');
