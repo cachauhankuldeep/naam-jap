@@ -1344,8 +1344,8 @@ function fitCountFont() {
     el.style.fontSize = (_FONT_SIZES[Math.min(digits, _FONT_SIZES.length - 1)] || 1.5) + 'rem';
 }
 // ── Jap mala: 108 beads + Sumeru ──────────────────────────
-// The Sumeru is never crossed: after each mala the direction turns back, so odd
-// malas run one way round the ring and even malas run the other.
+// The Sumeru is never crossed: on reaching it the whole mala turns over, like in
+// the hand, and the next mala is told in the same direction as before.
 const malaBeads = (() => {
     const svg = document.getElementById('malaSvg');
     const add = (tag, attrs) => {
@@ -1370,13 +1370,26 @@ const malaBeads = (() => {
     return beads;
 })();
 
+// Half turn to edge-on, then come round from the other face (so the text is never mirrored)
+function turnMala() {
+    document.getElementById('malaSvg').animate?.([
+        { transform: 'perspective(900px) rotateY(0deg)',   offset: 0 },
+        { transform: 'perspective(900px) rotateY(90deg)',  offset: 0.5 },
+        { transform: 'perspective(900px) rotateY(-90deg)', offset: 0.5 },
+        { transform: 'perspective(900px) rotateY(0deg)',   offset: 1 }
+    ], { duration: 1600, easing: 'ease-in-out' });
+}
+
+let malasTurned = 0;
 function renderMala() {
     // On exactly 108, 216 … keep the finished mala lit until the next name
     const mala = count > 0 ? Math.floor((count - 1) / 108) : 0;
     const done = count - mala * 108;
-    const reverse = mala % 2 === 1;
+    const completed = Math.floor(count / 108);
+    if (completed > malasTurned) turnMala();
+    malasTurned = completed;
     malaBeads.forEach((bead, i) => {
-        const step = reverse ? 108 - i : i + 1;           // order in which this bead is told
+        const step = i + 1;
         const cls = step === done ? 'bead now' : step < done ? 'bead done' : 'bead';
         if (bead.getAttribute('class') !== cls) {
             bead.setAttribute('class', cls);
@@ -1386,7 +1399,7 @@ function renderMala() {
     document.getElementById('malaInfo').textContent =
         done === 108 ? 'माला ' + (mala + 1) + ' पूर्ण 🙏' : 'माला ' + (mala + 1);
     document.getElementById('malaBeadInfo').textContent =
-        done + ' / 108  ' + (reverse ? '↺' : '↻');
+        done + ' / 108';
 }
 renderMala();
 
