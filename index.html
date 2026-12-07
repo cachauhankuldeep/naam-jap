@@ -2346,7 +2346,12 @@ const rain = (() => {
     const canvas = document.getElementById('rainCanvas');
     const caption = document.getElementById('rainCaption');
     const ctx = canvas.getContext('2d');
-    const COLORS = { teal: '#2f8f7b', rose: '#c9587f', gold: '#c8921e' };
+    const COLORS = {
+        teal: '#2f8f7b', rose: '#c9587f', gold: '#c8921e', violet: '#7d63b8',
+        blue: '#3f84c4', coral: '#dd6b4d', green: '#5a9a45'
+    };
+    const NAMES = Object.keys(COLORS);
+    let colorIndex = 0;
     let sprites = null, W = 0, H = 0;
     let drops = [], ripples = [], bloom = null;
     let pending = 0, nextSpawn = 0, frameId = 0, lastFrame = 0;
@@ -2377,23 +2382,21 @@ const rain = (() => {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    // The longer you chant without a break, the more golden the rain
-    function pickColor() {
-        const minutes = (Date.now() - streakStart) / 60000;
-        if (Math.random() < Math.min(minutes / 20, 0.6)) return 'gold';
-        return Math.random() < 0.3 ? 'rose' : 'teal';
-    }
+    // Take the colours in turn so all seven stay on screen
+    function pickColor() { return NAMES[colorIndex++ % NAMES.length]; }
 
     function spawn(color, startY) {
         if (drops.length >= MAX_DROPS) return;
         const depth = Math.random();          // far = small, faint, slow
+        // The longer you chant without a break, the richer the colours
+        const glow = 1 + Math.min((Date.now() - streakStart) / 60000 / 20, 0.35);
         drops.push({
             color,
             x: Math.random() * W,
             y: startY !== undefined ? startY : -40,
             size: 60 + depth * 80,
             speed: 55 + depth * 70,
-            alpha: 0.22 + depth * 0.38,
+            alpha: (0.22 + depth * 0.38) * glow,
             sway: 8 + Math.random() * 18,
             phase: Math.random() * 6.28,
             age: 0
@@ -2467,7 +2470,7 @@ const rain = (() => {
 
     function celebrate(text, extra) {
         bloom = { text, age: 0 };
-        for (let i = 0; i < extra; i++) spawn('gold', -40 - Math.random() * H * 0.7);
+        for (let i = 0; i < extra; i++) spawn(pickColor(), -40 - Math.random() * H * 0.7);
     }
 
     function add(n, total) {

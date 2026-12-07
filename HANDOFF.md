@@ -78,4 +78,4 @@ Style: white background, text `#0f4743`, accent `#4d9e8c`. `<html lang="en">` mu
 - **Restore:** merges a backup file, keeping the higher count per date. Shown automatically if localStorage is empty.
 
 ## Naam rain
-Full-screen canvas (last `<script>` in `index.html`). `addCount` → `rainAdd(n)`: one falling राधा per chant, golden bloom every 108 and every 1,000 (session `count`), more gold the longer the unbroken streak. Visual only — never writes counts. Off switch top-right (`radha_jap_rain_off`). Keep it cheap (pre-drawn sprites, loop stops when idle); it must not slow speech recognition.
+Full-screen canvas (last `<script>` in `index.html`). `addCount` → `rainAdd(n)`: one falling राधा per chant, golden bloom every 108 and every 1,000 (session `count`), seven colours in turn, richer the longer the unbroken streak. Visual only — never writes counts. Off switch top-right (`radha_jap_rain_off`). Keep it cheap (pre-drawn sprites, loop stops when idle); it must not slow speech recognition.
