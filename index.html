@@ -58,6 +58,8 @@
         }
         /* ── Jap mala section ── */
         .mala-col { flex: 0 0 min(540px, calc(100vw - 970px)); position: sticky; top: 24px; align-self: flex-start; }
+        .mala-stack { position: relative; width: 100%; }
+        #malaOverlay { position: absolute; left: 0; top: 0; height: 100%; }
         .mala-col svg { display: block; width: 100%; height: auto; max-height: calc(100vh - 48px); overflow: visible; }
         .bead { fill: url(#woodBead); transition: r 0.2s ease; }
         .bead.done { fill: url(#goldBead); }
@@ -66,7 +68,8 @@
         @media (max-width: 1240px) {
             .page-cols { flex-wrap: wrap; }
             .mala-col { order: -1; flex: 0 0 100%; position: static; display: flex; justify-content: center; }
-            .mala-col svg { width: min(540px, 100%); max-height: 75vh; }
+            .mala-stack { width: min(540px, 100%); }
+            .mala-col svg { max-height: 75vh; }
         }
         @media (max-width: 900px) {
             .mala-col { flex: none; width: 100%; }
@@ -1122,7 +1125,11 @@
 <!-- ── Right column: Maha Lakshya + Pace Calculator ── -->
 <!-- ── Jap mala: its own borderless section ── -->
 <section class="mala-col">
-    <svg id="malaSvg" viewBox="0 0 500 540" role="img" aria-label="Jap mala of 108 beads with Sumeru on top"></svg>
+    <div class="mala-stack">
+        <svg id="malaSvg" viewBox="0 0 500 540" role="img" aria-label="Jap mala of 108 beads with Sumeru on top"></svg>
+        <!-- words and halo sit on their own layer so they don't flip with the beads -->
+        <svg id="malaOverlay" viewBox="0 0 500 540" aria-hidden="true"></svg>
+    </div>
 </section>
 
 <div class="right-col" id="rightCol">
@@ -1347,7 +1354,7 @@ function fitCountFont() {
 }
 // ── Jap mala: 108 beads, Sumeru on top ────────────────────
 // The Sumeru is never crossed. Beads are told clockwise from it; on reaching it
-// the whole mala rotates once and the next mala starts again the same way.
+// the mala flips over and the next mala starts again the same way.
 const MALA_CX = 250, MALA_CY = 290, MALA_R = 220;
 const beadDeg = i => (i + 0.75) * 360 / 110.5;   // degrees clockwise from the top
 const mala = (() => {
@@ -1384,18 +1391,19 @@ const mala = (() => {
     add('circle', { cx: 250, cy: top - 26, r: 6, fill: 'url(#goldBead)' }, ring);
     add('circle', { cx: 250, cy: top - 4, r: 17, fill: 'url(#sumeru)', stroke: '#f2b21c', 'stroke-width': 2 }, ring);
 
+    const overlay = document.getElementById('malaOverlay');
     const text = (y, size, fill, weight) => add('text', { x: MALA_CX, y, 'text-anchor': 'middle',
-        'font-size': size, fill, 'font-weight': weight, 'font-family': "'Tiro Devanagari Hindi', serif" });
+        'font-size': size, fill, 'font-weight': weight, 'font-family': "'Tiro Devanagari Hindi', serif" }, overlay);
     text(top + 32, 15, '#8a5a2b', 400).textContent = 'सुमेरु';
     text(MALA_CY - 40, 66, '#4d9e8c', 400).textContent = 'राधा';
     const title = text(MALA_CY + 28, 34, '#8a5a2b', 700);
     const progress = text(MALA_CY + 66, 22, 'rgba(15,71,67,0.6)', 400);
 
     // The light that glides from bead to bead, with a ripple at every name
-    const pointer = add('g', { id: 'malaPointer' });
+    const pointer = add('g', { id: 'malaPointer' }, overlay);
     const halo = add('circle', { cx: 250, cy: top, r: 17, fill: 'none', stroke: '#f2a814', 'stroke-width': 3, opacity: 0.55 }, pointer);
     const ripple = add('circle', { cx: 250, cy: top, r: 12, fill: 'none', stroke: '#f2a814', 'stroke-width': 2, opacity: 0 }, pointer);
-    return { ring, beads, pointer, halo, ripple, title, progress };
+    return { svg, beads, pointer, ripple, title, progress };
 })();
 
 let malasTurned = 0, malaShown = -1;
@@ -1425,12 +1433,13 @@ function renderMala() {
         malaShown = deg;
     } else malaShown = -1;
 
-    // Reached the Sumeru: the mala rotates once and comes to rest with it on top again
+    // Reached the Sumeru: flip the mala over. The finished ring looks the same from
+    // both faces, so ending at 180deg and snapping back to 0 is seamless.
     const completed = Math.floor(count / 108);
     if (completed > malasTurned) {
-        mala.ring.style.transformOrigin = `${MALA_CX}px ${MALA_CY}px`;
-        mala.ring.animate?.([{ transform: 'rotate(0deg)' }, { transform: 'rotate(360deg)' }],
-            { duration: 2600, easing: 'cubic-bezier(0.45, 0, 0.2, 1)' });
+        mala.svg.animate?.([{ transform: 'perspective(1100px) rotateY(0deg)' }, { transform: 'perspective(1100px) rotateY(180deg)' }],
+            { duration: 1800, easing: 'ease-in-out' });
+        mala.pointer.animate?.([{ opacity: 0 }, { opacity: 0, offset: 0.85 }, { opacity: 1 }], { duration: 1800 });
     }
     malasTurned = completed;
 }
