@@ -920,9 +920,29 @@
             font-size: 0.7rem;
         }
 
+        /* ── Naam rain ── */
+        #rainCanvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 100; }
+        .rain-caption {
+            position: fixed; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 101;
+            background: rgba(255,255,255,0.92); border: 1px solid rgba(26,94,82,0.18); border-radius: 999px;
+            padding: 7px 18px; font-size: 0.8rem; color: #0f4743; white-space: nowrap;
+            pointer-events: none; opacity: 0; transition: opacity 1.2s;
+        }
+        .rain-caption.show { opacity: 1; }
+        .rain-toggle {
+            position: fixed; top: 10px; right: 12px; z-index: 102; cursor: pointer;
+            background: #fff; border: 1px solid rgba(26,94,82,0.25); border-radius: 999px;
+            padding: 4px 12px; font: inherit; font-size: 0.7rem; color: #0f4743;
+        }
+
     </style>
 </head>
 <body>
+
+<!-- Naam rain: one falling राधा per counted chant -->
+<canvas id="rainCanvas" aria-hidden="true"></canvas>
+<div class="rain-caption" id="rainCaption"></div>
+<button class="rain-toggle" id="rainToggle" onclick="toggleRain()"></button>
 
 <!-- Chrome permission re-ask modal -->
 <div class="perm-modal" id="permModal">
@@ -1905,6 +1925,7 @@ function addCount(n) {
     }
 
     renderCount();
+    rainAdd(n);
 }
 
 // Updates run synchronously on every count. (Not requestAnimationFrame: Chrome pauses
@@ -2312,6 +2333,193 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('beforeunload', () => {
     flushUnsaved();
 });
+</script>
+<script>
+// ════════════════════════════════════════════════════════
+// NAAM RAIN
+// Purely visual: it never touches counts or storage. Words are pre-drawn once and
+// stamped with drawImage, and the loop stops when nothing is falling, so it stays
+// cheap alongside speech recognition.
+// ════════════════════════════════════════════════════════
+const rain = (() => {
+    const MALA = 108, MAX_DROPS = 140, MAX_PENDING = 30, QUIET_MS = 10000;
+    const canvas = document.getElementById('rainCanvas');
+    const caption = document.getElementById('rainCaption');
+    const ctx = canvas.getContext('2d');
+    const COLORS = { teal: '#2f8f7b', rose: '#c9587f', gold: '#c8921e' };
+    let sprites = null, W = 0, H = 0;
+    let drops = [], ripples = [], bloom = null;
+    let pending = 0, nextSpawn = 0, frameId = 0, lastFrame = 0;
+    let streakStart = 0, lastChant = 0, quietTimer = 0;
+    let off = false;
+    try { off = !!localStorage.getItem('radha_jap_rain_off'); } catch {}
+
+    function sprite(color) {
+        const c = document.createElement('canvas');
+        c.width = 240; c.height = 130;
+        const g = c.getContext('2d');
+        g.font = "72px 'Tiro Devanagari Hindi', serif";
+        g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.shadowColor = color; g.shadowBlur = 14; g.fillStyle = color;
+        g.fillText('राधा', 120, 68);
+        return c;
+    }
+
+    function drawSprites() {
+        sprites = {};
+        for (const k in COLORS) sprites[k] = sprite(COLORS[k]);
+    }
+
+    function resize() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        W = window.innerWidth; H = window.innerHeight;
+        canvas.width = W * dpr; canvas.height = H * dpr;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+
+    // The longer you chant without a break, the more golden the rain
+    function pickColor() {
+        const minutes = (Date.now() - streakStart) / 60000;
+        if (Math.random() < Math.min(minutes / 20, 0.6)) return 'gold';
+        return Math.random() < 0.3 ? 'rose' : 'teal';
+    }
+
+    function spawn(color, startY) {
+        if (drops.length >= MAX_DROPS) return;
+        const depth = Math.random();          // far = small, faint, slow
+        drops.push({
+            color,
+            x: Math.random() * W,
+            y: startY !== undefined ? startY : -40,
+            size: 60 + depth * 80,
+            speed: 55 + depth * 70,
+            alpha: 0.22 + depth * 0.38,
+            sway: 8 + Math.random() * 18,
+            phase: Math.random() * 6.28,
+            age: 0
+        });
+    }
+
+    function frame(t) {
+        const dt = Math.min((t - lastFrame) / 1000 || 0, 0.05);
+        lastFrame = t;
+        // Speech results arrive in clumps — release them one by one so the rain flows
+        if (pending > 0 && t >= nextSpawn) {
+            spawn(pickColor());
+            pending--;
+            nextSpawn = t + Math.max(60, 420 / (pending + 1));
+        }
+        ctx.clearRect(0, 0, W, H);
+
+        drops = drops.filter(d => {
+            d.age += dt; d.y += d.speed * dt;
+            const x = d.x + Math.sin(d.age * 0.8 + d.phase) * d.sway;
+            const fade = Math.min(d.age / 0.8, 1) * Math.min(Math.max((H - d.y) / 120, 0), 1);
+            ctx.globalAlpha = d.alpha * fade;
+            ctx.drawImage(sprites[d.color], x - d.size / 2, d.y - d.size * 0.27, d.size, d.size * 0.54);
+            if (d.y < H - 24) return true;
+            ripples.push({ x, color: d.color, age: 0 });
+            return false;
+        });
+
+        ripples = ripples.filter(r => {
+            r.age += dt;
+            if (r.age > 1.4) return false;
+            ctx.globalAlpha = 0.3 * (1 - r.age / 1.4);
+            ctx.strokeStyle = COLORS[r.color];
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(r.x, H - 14, 6 + r.age * 34, 2 + r.age * 8, 0, 0, 6.29);
+            ctx.stroke();
+            return true;
+        });
+
+        if (bloom) {
+            bloom.age += dt;
+            const k = bloom.age / 4;
+            if (k >= 1) bloom = null;
+            else {
+                const a = Math.sin(k * Math.PI);
+                const w = Math.min(W * 0.8, 620) * (0.9 + k * 0.2);
+                ctx.globalAlpha = 0.9 * a;
+                ctx.fillStyle = '#ffffff';
+                ctx.shadowColor = '#ffffff'; ctx.shadowBlur = 40;
+                ctx.beginPath();
+                ctx.ellipse(W / 2, H / 2 + w * 0.06, w * 0.46, w * 0.27, 0, 0, 6.29);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = a;
+                ctx.drawImage(sprites.gold, W / 2 - w / 2, H / 2 - w * 0.31, w, w * 0.54);
+                ctx.fillStyle = '#8a6310';
+                ctx.textAlign = 'center';
+                ctx.font = "600 24px 'DM Sans', system-ui, sans-serif";
+                ctx.fillText(bloom.text, W / 2, H / 2 + w * 0.22);
+            }
+        }
+
+        ctx.globalAlpha = 1;
+        frameId = (pending || drops.length || ripples.length || bloom) ? requestAnimationFrame(frame) : 0;
+    }
+
+    function run() {
+        if (!frameId) { lastFrame = performance.now(); frameId = requestAnimationFrame(frame); }
+    }
+
+    function celebrate(text, extra) {
+        bloom = { text, age: 0 };
+        for (let i = 0; i < extra; i++) spawn('gold', -40 - Math.random() * H * 0.7);
+    }
+
+    function add(n, total) {
+        if (off) return;
+        if (!sprites) { drawSprites(); resize(); }
+        const now = Date.now();
+        if (now - lastChant > QUIET_MS) streakStart = now;
+        lastChant = now;
+        pending = Math.min(pending + n, MAX_PENDING);
+
+        const before = total - n;
+        if (Math.floor(total / 1000) > Math.floor(before / 1000))
+            celebrate(fmtIN(Math.floor(total / 1000) * 1000) + ' नाम पूरे — जय श्री राधे', 40);
+        else if (Math.floor(total / MALA) > Math.floor(before / MALA))
+            celebrate('माला ' + Math.floor(total / MALA) + ' पूर्ण', 16);
+
+        const secs = Math.floor((now - streakStart) / 1000);
+        caption.textContent = 'Mala ' + (Math.floor(total / MALA) + 1)
+            + '  ·  ' + (MALA - total % MALA) + ' to go  ·  '
+            + Math.floor(secs / 60) + ':' + String(secs % 60).padStart(2, '0') + ' unbroken';
+        caption.classList.add('show');
+        clearTimeout(quietTimer);
+        quietTimer = setTimeout(() => caption.classList.remove('show'), QUIET_MS);
+        run();
+    }
+
+    function label() {
+        document.getElementById('rainToggle').textContent = off ? 'Naam rain: Off' : 'Naam rain: On';
+    }
+
+    function toggle() {
+        off = !off;
+        try { localStorage.setItem('radha_jap_rain_off', off ? '1' : ''); } catch {}
+        if (off) {
+            cancelAnimationFrame(frameId); frameId = 0;
+            drops = []; ripples = []; bloom = null; pending = 0;
+            ctx.clearRect(0, 0, W, H);
+            caption.classList.remove('show');
+        }
+        label();
+    }
+
+    window.addEventListener('resize', () => { if (sprites) resize(); });
+    // Redraw the words once the Hindi font has arrived
+    document.fonts?.load("72px 'Tiro Devanagari Hindi'", 'राधा').then(() => { if (sprites) drawSprites(); });
+    label();
+    return { add, toggle };
+})();
+
+// A visual hiccup must never interrupt counting
+function rainAdd(n) { try { rain.add(n, count); } catch (e) { console.warn('rain', e); } }
+function toggleRain() { rain.toggle(); }
 </script>
 </body>
 </html>
