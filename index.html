@@ -2411,7 +2411,7 @@ window.addEventListener('beforeunload', () => {
 // cheap alongside speech recognition.
 // ════════════════════════════════════════════════════════
 const rain = (() => {
-    const MALA = 108, MAX_DROPS = 140, MAX_PENDING = 30, QUIET_MS = 10000;
+    const MALA = 108, MAX_DROPS = 45, MAX_PENDING = 30, QUIET_MS = 10000;
     const canvas = document.getElementById('rainCanvas');
     const caption = document.getElementById('rainCaption');
     const ctx = canvas.getContext('2d');
@@ -2445,7 +2445,7 @@ const rain = (() => {
     }
 
     function resize() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        const dpr = 1;   // soft falling words don't need retina pixels (4x fewer to paint)
         W = window.innerWidth; H = window.innerHeight;
         canvas.width = W * dpr; canvas.height = H * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -2473,6 +2473,8 @@ const rain = (() => {
     }
 
     function frame(t) {
+        // 30 frames a second is plenty for slow rain, and half the work of 60
+        if (t - lastFrame < 30) { frameId = requestAnimationFrame(frame); return; }
         const dt = Math.min((t - lastFrame) / 1000 || 0, 0.05);
         lastFrame = t;
         // Speech results arrive in clumps — release them one by one so the rain flows
